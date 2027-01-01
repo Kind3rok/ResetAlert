@@ -1,0 +1,12 @@
+services:
+  resetwatch:
+    image: python:3.12-slim
+    restart: unless-stopped
+    working_dir: /app
+    command: python -B bot.py
+    env_file: .env
+    volumes:
+      - ./sources.py:/app/sources.py:ro
+      - ./extras.py:/app/extras.py:ro
+      - ./bot.py:/app/bot.py:ro
+      - ./data:/app/data
