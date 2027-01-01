@@ -14,12 +14,21 @@ async function readVotes() {
     community = null;
   }
 }
+function livePoll(i, now = Date.now()) {
+  const [last, prev] = all
+    .filter(x => x.i === i && !x.dayOnly && ["plan","done","report"].includes(x.k) && x.at <= now)
+    .sort((a,b) => b.at - a.at || Number(a.k === "plan") - Number(b.k === "plan") || b.id.localeCompare(a.id));
+  if (!last) return null;
+  const hour = 3600000;
+  const closes = last.at + (last.k === "plan" ? 48 : 12) * hour;
+  if (now >= closes) return null;
+  const paired = last.k !== "plan" && prev?.k === "plan" && last.at - prev.at < 48 * hour;
+  return {row: paired ? prev : last, last, closes};
+}
 function pollCard(i) {
-  const row = all.find(
-    (x) => x.i === i && !x.dayOnly && x.k !== "saved" && x.at <= Date.now(),
-  );
-  if (!row || row.k !== "plan" || Date.now() - row.at >= 48 * 3600000)
-    return "";
+  const active = livePoll(i);
+  if (!active) return "";
+  const {row, last, closes} = active;
   const poll = community?.polls?.[providers[i]];
   const valid = poll?.event === row.id && poll.plans;
   const plans = valid
@@ -88,11 +97,14 @@ function pollCard(i) {
     logo(i) +
     title(i) +
     "</div>" +
-    source(row, L("Анонс от ", "Announced ") + textDate(row.date)) +
+    source(last, L("Публикация от ", "Posted ") + textDate(last.date)) +
     "</div><h2>" +
     L("У тебя сбросился лимит?", "Did your limit reset?") +
     "</h2><p>" +
-    L("Ожидаем подтверждения источника.", "Awaiting source confirmation.") +
+    (last.k === "plan" ? L("Ждём подтверждения.", "Awaiting confirmation.")
+      : last.k === "done" ? L("Источник подтвердил сброс.", "Source confirmed the reset.")
+      : L("Появилось сообщение о сбросе.", "Reset reported.")) +
+    L(" Опрос до ", " Vote until ") + day(closes) + " · " + hm(closes) +
     "</p>" +
     (approved
       ? '<b class="approved">' +

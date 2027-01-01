@@ -713,7 +713,7 @@ function render() {
     .flatMap((p, i) => clean(feeds[p], i))
     .sort((a, b) => b.at - a.at);
   if (!month)
-    month = all.find(isReset)?.date.slice(0, 7) || today().slice(0, 7);
+    month = today().slice(0, 7);
   const page = route(),
     idx = routes.indexOf(page),
     labels = en
@@ -887,7 +887,7 @@ setInterval(
 refresh();
 setInterval(() => {
   if (!document.hidden) refresh();
-}, 305000);
+}, 180000);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && Date.now() - checked > 305000) refresh();
+  if (!document.hidden && Date.now() - checked > 180000) refresh();
 });

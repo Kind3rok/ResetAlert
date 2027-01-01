@@ -67,7 +67,20 @@ class PollTests(unittest.TestCase):
         self.cmd("/vote " + EID + " yes Plus")
         self.assertFalse(self.poll()["plans"])
         self.event("888", "done", NOW)
-        self.assertIsNone(self.poll())
+        self.assertEqual(self.poll()["event"], "999")
+        self.assertIsNone(votes.current(self.db, NOW + votes.AFTER))
+
+    def test_keep_answers(self):
+        self.cmd("/vote " + EID + " yes Plus")
+        self.event("888", "done", NOW)
+        self.assertEqual(self.poll()["plans"], {"Plus": [1, 0]})
+        self.assertEqual(votes.current(self.db, NOW + votes.AFTER - 1)[0], EID)
+
+    def test_standalone(self):
+        self.db.execute("DELETE FROM events")
+        self.event("777", "report", NOW)
+        self.assertEqual(self.poll()["event"], "777")
+        self.assertIsNone(votes.current(self.db, NOW + votes.AFTER))
 
     @patch.dict(os.environ, ADMIN_ID="42")
     def test_review(self):

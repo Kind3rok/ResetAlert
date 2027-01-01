@@ -6,6 +6,7 @@ from datetime import datetime, timezone, timedelta
 from sources import PLANS
 
 WINDOW = 48 * 3600
+AFTER = 12 * 3600
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS votes(
     event TEXT,chat INTEGER,plan TEXT,answer INTEGER CHECK(answer IN (0,1)),
@@ -15,15 +16,25 @@ CREATE TABLE IF NOT EXISTS reviews(event TEXT PRIMARY KEY, approved INTEGER);
 
 
 def current(db, now):
-    row = db.execute(
+    rows = db.execute(
         """SELECT id,at,author,kind FROM events
         WHERE kind IN ('plan','done','report') AND day=0 AND at BETWEEN ? AND ?
-        ORDER BY at DESC,kind='plan' ASC,rowid DESC LIMIT 1""",
-        (now - WINDOW, now),
-    ).fetchone()
-    return (
-        row if row and row[3] == "plan" and re.fullmatch(r"\d{1,22}", row[0]) else None
-    )
+        ORDER BY at DESC,kind='plan' ASC,id DESC LIMIT 2""",
+        (now - WINDOW - AFTER, now),
+    ).fetchall()
+    if not rows:
+        return None
+    row = rows[0]
+    if row[3] == "plan":
+        if now - row[1] >= WINDOW:
+            return None
+    else:
+        if now - row[1] >= AFTER:
+            return None
+        # Keep votes only for the immediately preceding, still-open announcement.
+        if len(rows) == 2 and rows[1][3] == "plan" and row[1] - rows[1][1] < WINDOW:
+            row = rows[1]
+    return row if re.fullmatch(r"[0-9]{1,22}", row[0]) else None
 
 
 def summary(db, p, now):
@@ -82,7 +93,7 @@ def handle(db, p, chat, cmd, now, en):
     def button(title, code):
         return dict(text=title, callback_data=code)
 
-    intro = tr("Анонс", "Announcement") + f" · {stamp} MSK\n{link}\n"
+    intro = tr("Публикация", "Post") + f" · {stamp} MSK\n{link}\n"
     if parts[0] == "/review":
         if len(parts) == 1:
             return intro + tr(

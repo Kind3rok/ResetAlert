@@ -71,6 +71,7 @@ def database(path):
     db = sqlite3.connect(path, timeout=15)
     db.executescript("""
     PRAGMA journal_mode=WAL;
+    CREATE TABLE IF NOT EXISTS deliveries(at INTEGER,kind TEXT,status TEXT);
     CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v INTEGER);
     CREATE TABLE IF NOT EXISTS events(id TEXT,kind TEXT,at INTEGER,author TEXT,scope TEXT,
         origin TEXT,day INTEGER,PRIMARY KEY(id,kind));
@@ -152,6 +153,16 @@ def display(db, p, chat, ev):
 def command(db, p, chat, cmd, now):
     cmd = cmd.strip()
     with db:
+        if cmd == "/delivery":
+            if str(chat) != os.getenv("ADMIN_ID"):
+                return "Только для администратора. / Admin only.", None
+            rows = db.execute(
+                "SELECT at,kind,status FROM deliveries ORDER BY rowid DESC LIMIT 10"
+            ).fetchall()
+            pending = db.execute("SELECT COUNT(*) FROM queue").fetchone()[0]
+            lines = [f"{NAMES[p]} · В очереди / Pending · {pending}"]
+            lines.extend(f"{date(t)} · {kind} · {state}" for t,kind,state in rows)
+            return "\n".join(lines), None
         result = votes.handle(db, p, chat, cmd, now, extras.english(db, chat))
         if result:
             return result
@@ -336,6 +347,34 @@ def send(token, chat, text, menu=None):
     telegram(token, "sendMessage", **args)
 
 
+def record(db, now, kind, status):
+    db.execute("INSERT INTO deliveries VALUES(?,?,?)", (now, kind, status))
+    db.execute("DELETE FROM deliveries WHERE rowid <= (SELECT max(rowid)-500 FROM deliveries)")
+
+
+def alert(db, p, chat, ev, now):
+    eid, kind, _, author, scope, origin, _ = ev
+    en = extras.english(db, chat)
+    parts = display(db, p, chat, ev).splitlines()
+    lines = parts[:2]
+    if scope and not scope.startswith(("Not stated", "Eligibility")):
+        lines.append(parts[2])
+    buttons = [[dict(text=f"@{author} ↗", url=f"https://x.com/{author}/status/{eid}")]]
+    if origin == "retro":
+        lines.append("Adapted data · CC BY 4.0" if en else "Данные адаптированы · CC BY 4.0")
+        buttons[0].append(dict(text="Retro AI Tracker ↗", url=f"https://retroaitracker.com/{p}-resets"))
+    current = votes.current(db, now)
+    if current and kind != "saved":
+        latest = db.execute(
+            """SELECT id,kind FROM events WHERE day=0 AND at<=? AND kind IN ('plan','done','report')
+            ORDER BY at DESC,kind='plan' ASC,id DESC LIMIT 1""", (now,)
+        ).fetchone()
+        if latest == (eid, kind):
+            buttons.append([dict(text="Did your limit reset?" if en else "У тебя сбросился лимит?",
+                                 callback_data=f"/vote {current[0]}")])
+    return "\n".join(lines), {"inline_keyboard": buttons}
+
+
 def deliver(db, p, token, now, sender=send):
     rows = db.execute(
         """SELECT q.chat,q.id,q.kind,e.at,e.author,e.scope,e.origin,e.day,u.active,u.plan,u.kinds FROM queue q
@@ -347,6 +386,7 @@ def deliver(db, p, token, now, sender=send):
         ev = rest[:7]
         active, plan, kinds = rest[7:]
         key = (chat, ev[0], ev[1])
+        status = "skipped"
         try:
             if ev[1] in ("clock", "manual"):
                 note = db.execute(
@@ -354,6 +394,7 @@ def deliver(db, p, token, now, sender=send):
                 ).fetchone()
                 if active and note and (ev[1] == "manual" or "plan" in kinds.split()):
                     sender(token, chat, note[int(extras.english(db, chat))])
+                    status = "sent"
                     time.sleep(0.06)
             elif (
                 active
@@ -361,37 +402,36 @@ def deliver(db, p, token, now, sender=send):
                 and matches(p, plan, ev[4])
                 and ev[2] >= now - 86400
             ):
-                message = display(db, p, chat, ev)
-                if ev[1] == "plan":
-                    message += "\n" + (
-                        "Did your limit reset? /vote"
-                        if extras.english(db, chat)
-                        else "Лимит сбросился? /vote"
-                    )
-                sender(token, chat, message)
+                message, menu = alert(db, p, chat, ev, now)
+                sender(token, chat, message, menu)
+                status = "sent"
                 time.sleep(0.06)
-        except HTTPError as exc:
-            with db:
-                if exc.code in (400, 403):
-                    command(db, p, chat, "/delete", now)
-                else:
-                    delay = 60
-                    if exc.code == 429:
-                        try:
-                            delay = (
-                                int(json.load(exc.fp)["parameters"]["retry_after"]) + 1
-                            )
-                        except Exception:
-                            pass
+        except (OSError, ValueError, EOFError) as exc:
+            code = getattr(exc, "code", None)
+            reason = f"HTTP {code}" if code else type(exc).__name__
+            if code in (400, 403):
+                status = "failed " + reason
+                if code == 403:
+                    command(db, p, chat, "/stop", now)
+            else:
+                delay = 60
+                if code == 429:
+                    try:
+                        delay = max(1, int(json.load(exc.fp)["parameters"]["retry_after"]) + 1)
+                    except Exception:
+                        pass
+                with db:
+                    record(db, now, ev[1], "retry " + reason)
                     db.execute(
                         "UPDATE queue SET due=? WHERE chat=? AND id=? AND kind=?",
                         (now + delay, *key),
                     )
-            if exc.code == 429:
-                time.sleep(delay)
-                return
-            continue
+                if code == 429:
+                    time.sleep(delay)
+                    return
+                continue
         with db:
+            record(db, now, ev[1], status)
             db.execute("DELETE FROM queue WHERE chat=? AND id=? AND kind=?", key)
 
 
@@ -402,7 +442,7 @@ def worker(path, p, token, role):
         try:
             now = int(time.time())
             if role in ("retro", "x"):
-                interval = 305 if role == "retro" else 120
+                interval = 180 if role == "retro" else 120
                 if now - get(db, role) < interval:
                     time.sleep(2)
                     continue

@@ -8,7 +8,21 @@ const script = ["snapshot.js", "schedule.js", "votes.js", "app.js"]
 vm.runInNewContext(
   script +
     `
-// Fixtures exist only inside this test.
+// A December snapshot must not override January in Moscow.
+Date.now = () => Date.parse("2026-12-31T22:30:00Z");
+const location = {hash:"#home"};
+const nodes = {};
+const document = {
+  documentElement:{dataset:{theme:"dark"}},
+  querySelector:q => nodes[q] ||= {},
+  querySelectorAll:() => []
+};
+render();
+assert.equal(month,"2027-01");
+assert(nodes.main.innerHTML.toLowerCase().includes("январь"));
+month = "2026-12";
+render();
+assert.equal(month,"2026-12");
 const row={i:0,id:"111",k:"plan",url:"https://x.com/thsottiaux/status/111",date:today(),at:Date.now()-1000};
 all=[row];
 assert(pollCard(0).includes("https://t.me/GPTResetAlertsBot?start=vote_111_yes"));
@@ -20,8 +34,15 @@ assert(pollCard(0).includes("Сбросился · 3"));
 assert(pollCard(0).includes("Пока нет · 2"));
 assert(pollCard(0).includes("Подтвердил администратор"));
 assert(!isReset(row));
-all.unshift({...row,k:'done',at:Date.now()});
-assert(!pollCard(0));
+const confirmed=Date.now();
+all.unshift({...row,id:"234",k:'done',at:confirmed});
+assert(pollCard(0).includes("Сбросился · 3"));
+assert(pollCard(0).includes("vote_111_yes"));
+assert(!livePoll(0,confirmed+12*3600000));
+all.pop();
+assert(pollCard(0).includes("vote_234_yes"));
+all.unshift({...row,id:'456',at:confirmed+1});
+assert.equal(livePoll(0,confirmed+1).row.id,'456');
 all=[{...row,at:Date.now()-48*3600000}];
 assert(!pollCard(0));
 `,
