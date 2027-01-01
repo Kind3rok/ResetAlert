@@ -3,7 +3,7 @@ let community = null;
 async function readVotes() {
   try {
     const response = await fetch(
-      "https://raw.githubusercontent.com/Kind3rok/ResetAlert/resetalert-data/votes.json",
+      "https://resetalert-check.baevkirill031.workers.dev/votes.json",
       { cache: "no-store", signal: AbortSignal.timeout(6000) },
     );
     if (!response.ok) throw Error();
