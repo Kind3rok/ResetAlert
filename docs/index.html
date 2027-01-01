@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ResetAlert • ChatGPT & Claude</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script>
+      document.documentElement.dataset.theme =
+        localStorage.alertTheme || "dark";
+    </script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="#home"
+          ><img src="mark.svg" alt="" width="36" />ResetAlert</a
+        >
+        <nav></nav>
+        <div class="tools">
+          <button id="lang">EN</button><button id="theme"></button
+          ><button class="primary" id="alerts"></button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap"></main>
+    <footer class="wrap"></footer>
+    <dialog aria-label="ResetAlert">
+      <button class="close" aria-label="Close">×</button>
+      <section></section>
+    </dialog>
+    <script src="schedule.js"></script>
+    <script src="snapshot.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
