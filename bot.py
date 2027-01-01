@@ -1,6 +1,7 @@
 """One independent SQLite store per Telegram bot."""
 
 import extras
+import votes
 import json
 import logging
 import os
@@ -79,6 +80,7 @@ def database(path):
         PRIMARY KEY(chat,id,kind));
     """)
     db.executescript(extras.SCHEMA)
+    db.executescript(votes.SCHEMA)
     return db
 
 
@@ -150,6 +152,9 @@ def display(db, p, chat, ev):
 def command(db, p, chat, cmd, now):
     cmd = cmd.strip()
     with db:
+        result = votes.handle(db, p, chat, cmd, now, extras.english(db, chat))
+        if result:
+            return result
         reply = extras.admin(db, chat, cmd, now)
         if reply:
             return reply, None
@@ -203,7 +208,7 @@ def command(db, p, chat, cmd, now):
         )
     if cmd == "/start":
         return (
-            f"{NAMES[p]} alerts enabled. Chat ID and preferences stored. /delete removes them. /ru switches language.",
+            f"{NAMES[p]} alerts enabled. /vote · /results. Chat ID and preferences stored. /delete removes them. /ru switches language.",
             EN_MENU,
         )
     if cmd == "/stop":
@@ -253,7 +258,7 @@ def original(db, p, chat, cmd, now):
             return (
                 f"🔔 {NAMES[p]} · подписка включена\nПришлю новые объявления о внеплановых сбросах со ссылкой на X. "
                 "Личный баланс не вижу. В настройках можно выбрать тариф и события.\n"
-                "/test — проверка. /en — English. Храню ID чата и настройки. /stop — пауза, /delete — удалить данные."
+                "/vote — сообщить о сбросе. /results — ответы. /test — проверка. /en — English. Храню ID чата и настройки. /stop — пауза, /delete — удалить данные."
             ), MENU
         if cmd in ("/history", "/latest", *MENU[0]):
             rows = db.execute(
@@ -320,7 +325,9 @@ def telegram(token, method, **body):
 
 def send(token, chat, text, menu=None):
     args = dict(chat_id=chat, text=text, link_preview_options={"is_disabled": True})
-    if menu is not None:
+    if isinstance(menu, dict):
+        args["reply_markup"] = menu
+    elif menu is not None:
         args["reply_markup"] = (
             {"keyboard": menu, "resize_keyboard": True}
             if menu
@@ -354,7 +361,14 @@ def deliver(db, p, token, now, sender=send):
                 and matches(p, plan, ev[4])
                 and ev[2] >= now - 86400
             ):
-                sender(token, chat, display(db, p, chat, ev))
+                message = display(db, p, chat, ev)
+                if ev[1] == "plan":
+                    message += "\n" + (
+                        "Did your limit reset? /vote"
+                        if extras.english(db, chat)
+                        else "Лимит сбросился? /vote"
+                    )
+                sender(token, chat, message)
                 time.sleep(0.06)
         except HTTPError as exc:
             with db:
@@ -416,10 +430,25 @@ def worker(path, p, token, role):
                     "getUpdates",
                     offset=get(db, "offset"),
                     timeout=15,
-                    allowed_updates=["message"],
+                    allowed_updates=["message", "callback_query"],
                 )
                 for update in updates:
+                    cb = update.get("callback_query")
                     msg = update.get("message", {})
+                    if cb:
+                        origin = cb.get("message", {}).get("chat", {})
+                        if (
+                            origin.get("type") == "private"
+                            and origin["id"] == cb["from"]["id"]
+                            and cb.get("data", "").startswith(("/vote ", "/review "))
+                        ):
+                            msg = {"chat": origin, "text": cb["data"]}
+                        try:
+                            telegram(
+                                token, "answerCallbackQuery", callback_query_id=cb["id"]
+                            )
+                        except HTTPError:
+                            pass
                     if msg.get("chat", {}).get("type") == "private" and "text" in msg:
                         chat = msg["chat"]["id"]
                         reply, menu = command(
@@ -468,6 +497,11 @@ def main():
             roles["x"] = os.environ["X_BEARER_TOKEN"]
         for role, secret in roles.items():
             Thread(target=worker, args=(path, p, secret, role), daemon=True).start()
+    if os.getenv("PUBLISH_VOTES") == "1":
+        import publish_votes
+
+        paths = {p: f"data/{p}.sqlite" for p, t in tokens.items() if t}
+        Thread(target=publish_votes.run, args=(paths,), daemon=True).start()
     while True:
         time.sleep(60)
 

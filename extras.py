@@ -114,7 +114,7 @@ def admin(db, chat, text, now):
         return
     if text == "/admin":
         total, active = db.execute("select count(*),sum(active) from users").fetchone()
-        return f"Всего {total} · активны {active or 0}\n/announce текст — предпросмотр\n/cancel — отмена"
+        return f"Всего {total} · активны {active or 0}\n/review — отметить сброс\n/announce текст — предпросмотр\n/cancel — отмена"
     if text == "/cancel":
         db.execute("delete from drafts where chat=?", (chat,))
         return "Отменено"

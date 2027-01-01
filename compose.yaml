@@ -8,5 +8,7 @@ services:
     volumes:
       - ./sources.py:/app/sources.py:ro
       - ./extras.py:/app/extras.py:ro
+      - ./votes.py:/app/votes.py:ro
+      - ./publish_votes.py:/app/publish_votes.py:ro
       - ./bot.py:/app/bot.py:ro
       - ./data:/app/data

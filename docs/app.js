@@ -133,6 +133,7 @@ async function refresh() {
   );
   busy = false;
   checked = Date.now();
+  readVotes().then(render);
   render();
   updateTimes(all)
     .then(() => render())
@@ -773,7 +774,12 @@ function render() {
       : idx === 2
         ? timeline(rows, L("Все публикации", "All posts"), true)
         : (idx === 0
-            ? '<div class="cards">' + hero(0) + hero(1) + "</div>"
+            ? '<div class="cards">' +
+              hero(0) +
+              hero(1) +
+              "</div>" +
+              pollCard(0) +
+              pollCard(1)
             : "") + calendar());
   document.querySelectorAll("canvas").forEach((el, i) => drawArt(el, i));
   $("footer").innerHTML =
