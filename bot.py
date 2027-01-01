@@ -1,5 +1,6 @@
 """One independent SQLite store per Telegram bot."""
 
+import channel
 import extras
 import votes
 import json
@@ -82,6 +83,7 @@ def database(path):
     """)
     db.executescript(extras.SCHEMA)
     db.executescript(votes.SCHEMA)
+    db.executescript(channel.SCHEMA)
     return db
 
 
@@ -113,6 +115,7 @@ def ingest(db, p, events, now, origin):
                 continue
             if initial or day or at < now - 86400:
                 continue
+            channel.enqueue(db, ev)
             for chat, plan, kinds in db.execute(
                 "SELECT chat,plan,kinds FROM users WHERE active AND joined<=?", (at,)
             ):
@@ -153,6 +156,8 @@ def display(db, p, chat, ev):
 def command(db, p, chat, cmd, now):
     cmd = cmd.strip()
     with db:
+        if cmd == "/channel" and str(chat) == os.getenv("ADMIN_ID"):
+            return NAMES[p] + " · " + channel.status(db), None
         if cmd == "/delivery":
             if str(chat) != os.getenv("ADMIN_ID"):
                 return "Только для администратора. / Admin only.", None
@@ -461,6 +466,9 @@ def worker(path, p, token, role):
                 if items:
                     extras.schedule(db, p, items, now, date, matches)
                 logging.info("%s %s OK (%s)", p, role, len(events))
+            elif role == "channel":
+                channel.deliver(db, p, token, now, send, render)
+                time.sleep(3)
             elif role == "queue":
                 deliver(db, p, token, now)
                 time.sleep(1)
@@ -533,6 +541,8 @@ def main():
         path = f"data/{p}.sqlite"
         database(path).close()
         roles = {"retro": None, "queue": token, "telegram": token}
+        if channel.target() and tokens["codex"]:
+            roles["channel"] = tokens["codex"]
         if os.getenv("X_BEARER_TOKEN"):
             roles["x"] = os.environ["X_BEARER_TOKEN"]
         for role, secret in roles.items():

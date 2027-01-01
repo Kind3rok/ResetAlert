@@ -799,8 +799,14 @@ document.addEventListener("click", (ev) => {
         L("Уведомления в Telegram", "Telegram alerts") +
         "</h2><p>" +
         L(
-          "Открой бота и нажми «Старт». Тариф и события можно выбрать в /settings.",
-          "Open a bot and press Start. Choose a plan in /settings.",
+          "Все сбросы ChatGPT, Codex и Claude в одном канале.",
+          "Reset announcements for ChatGPT, Codex and Claude in one channel.",
+        ) +
+        '</p><a class="row channel-link" href="https://t.me/ResetAlertAI" target="_blank" rel="noopener"><span class="brandline">' +
+        icon("bell") + "@ResetAlertAI</span>" + icon("out") +
+        "</a><p>" + L(
+          "Для уведомлений по тарифу открой бота, нажми «Старт» и выбери /settings.",
+          "For plan alerts, open a bot, press Start and use /settings.",
         ) +
         "</p>" +
         brands

@@ -11,4 +11,5 @@ services:
       - ./votes.py:/app/votes.py:ro
       - ./publish_votes.py:/app/publish_votes.py:ro
       - ./bot.py:/app/bot.py:ro
+      - ./channel.py:/app/channel.py:ro
       - ./data:/app/data

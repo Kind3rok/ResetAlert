@@ -954,3 +954,10 @@ details {
     font-size: 13px;
   }
 }
+
+dialog a.channel-link {
+  background: #c1fa72;
+  border-color: #c1fa72;
+  color: #11170d;
+  margin-bottom: 20px;
+}
